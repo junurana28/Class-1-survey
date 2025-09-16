@@ -1,0 +1,190 @@
+---
+title: "Assignment_class1 survey_Junu"
+author: "Junu"
+date: "2025-09-15"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+
+
+#Import class one survey data from our Github site (https://github.com/kijohnson/Advanced-Data-Analysis) (The dataset is called ‘Class 1 Survey Fall 2025 2.csv’), calling the R dataframe that you create C1survey.
+
+```{r}
+c1survey <- read_csv("https://raw.githubusercontent.com/kijohnson/Advanced-Data-Analysis/refs/heads/main/Class%201%20Survey%20Fall%202025%202.csv")
+```
+
+#Determine: a. the number of observations (i.e. the number of people who filled out the survey) and b. the number of variables in the dataframe
+
+```{r}
+nrow(c1survey)
+ncol(c1survey)
+```
+#Rename the column variables to something shorter and that is descriptive of what the variable is about (for example like_dogs for the ‘Do you like dogs?’ question variable) and b. Display that they are renamed. Hints: You can use either the rename_with function or the names function. The list of names for time is:
+
+```{r}
+
+names(c1survey)
+
+```
+
+```{r}
+names(c1survey) <- c(
+  "id",
+  "like_cats",
+  "like_dogs",
+  "have_desert",
+  "slogan",
+  "fav_day",
+  "larkORowl",         
+  "fav_food",
+  "fav_drink",
+  "fav_season",
+  "fav_month",
+  "hobby",
+  "program",
+  "specialization",
+  "stat_software",
+  "R_exp",
+  "coding_comfort",
+  "coding_length",
+  "top_three",
+  "public_health_interest",
+  "fav_num",
+  "bday",
+  "bmonth",
+  "country",
+  "state",
+  "city",
+  "highest_edu_level"
+)
+
+# check them
+names(c1survey)
+```
+
+```{r}
+time <- c1survey
+names(time)
+```
+
+#Write code to determine and display the number of factor, integer, numerical, and character variables there are in the C1survey dataset. Suggestion: Try to ask ChatGPT for a solution if you are unsure. There is a really short answer to this but we want to see what students come up with!
+```{r}
+# Check variable classes
+sapply(time, class)
+
+# Count by type
+sum(sapply(time, is.factor))     # number of factor variables
+sum(sapply(time, is.integer))    # number of integer variables
+sum(sapply(time, is.numeric))    # number of numeric variables (includes integer & double)
+sum(sapply(time, is.character))  # number of character variables
+
+```
+-> There are 4 numerical and 23 character variables.
+
+# 5 a. Using code, check the bday and bmonth variables for any unusual or missing values (hint: use table function). If you find any, b. describe what you will do with the unusual values in a comment before or immediately following the code that does it, and c. after you have cleaned up any unusual values, find the median bday and month. *Note: please make sure that your bday and month variables are numeric before doing statistics
+
+```{r}
+class(time$bday)
+class(time$bmonth)
+```
+#since the bday abd bmonth are character variable changing them first into numeric
+
+```{r}
+time$bday <- as.numeric(as.character(time$bday))
+time$bmonth <- as.numeric(as.character(time$bmonth))
+
+```
+```{r}
+# Looking at distribution of birthdays and birth months
+table(time$bday, useNA = "ifany")
+table(time$bmonth, useNA = "ifany")
+
+```
+#Since I don’t have out of range values for both day and month, I am leaving NA values as missing. 
+
+```{r}
+# Median of birthday (1–31 range)
+median_bday <- median(time$bday, na.rm = TRUE)
+
+# Median of birth month (1–12 range, though no 12s appear)
+median_bmonth <- median(time$bmonth, na.rm = TRUE)
+
+median_bday
+median_bmonth
+
+```
+#6. a. Create a new variable called bseason that gives the season according to Northern Meteorological season in which respondents were born (winter = 12/1 to 2/29, spring = 3/1 to 5/31, summer = 6/1 to 8/31, fall = 9/1 to 11/30). b. Using the table function, print a table of Seasons in the columns and bmonths in the rows that allows you to check that the coding is correct c. Sum the columns using the addmargins function to answer the question of how many classmates were born in each season? Include your answer in the code.
+
+```{r}
+#checking the variable again for bday and bmonth
+class(time$bday)
+class(time$bmonth)
+
+```
+```{r}
+#mapping months to season
+
+time$bseason <- with(time, ifelse(is.na(bmonth), NA_character_,
+                           ifelse(bmonth %in% c(12, 1, 2),  "Winter",
+                           ifelse(bmonth %in% 3:5,          "Spring",
+                           ifelse(bmonth %in% 6:8,          "Summer",
+                           ifelse(bmonth %in% 9:11,         "Fall", NA_character_))))))
+
+```
+
+```{r}
+## Make it an ordered factor (optional but nice for tables/plots)
+time$bseason <- factor(time$bseason, levels = c("Winter","Spring","Summer","Fall"))
+
+## 6b. Check coding: rows = bmonth, cols = bseason ----
+tab_check <- table(bmonth = time$bmonth, bseason = time$bseason, useNA = "ifany")
+tab_check   # visually confirm months align with the correct season columns
+
+#6c. How many classmates per season? ----
+# Column sums = total per season
+season_counts <- colSums(tab_check, na.rm = TRUE)
+season_counts
+
+##Also show with a margins column if you like:
+addmargins(tab_check, margin = 2)  # adds a "Sum" column = classmates per season
+```
+
+# Which season has the most birthdays
+```{r}
+
+# Create a frequency table of seasons
+table(time$bseason)
+
+#adding totals for clarity
+addmargins(table(time$bseason))
+
+
+
+```
+#Most of the students had birthdays in spring
+
+
