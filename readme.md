@@ -8,7 +8,7 @@ This repository includes the Class 1 survey dataset and R code used to analyze i
 ## Files Included in the assignment
 - `class1_survey.csv`: Cleaned version of the Class 1 survey dataset
 - `analysis_code.R`: R script used to summarize and visualize the data
-- `raedme.md`: This file
+- `readme.md`: This file
 
 ## What the Code Does
 - The number of observations were determined
