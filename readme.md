@@ -8,14 +8,14 @@ This repository includes the Class 1 survey dataset and R code used to analyze i
 ## Files Included in the assignment
 - `class1_survey.csv`: Cleaned version of the Class 1 survey dataset
 - `analysis_code.R`: R script used to summarize and visualize the data
-- `README.md`: This file
+- `raedme.md`: This file
 
 ## What the Code Does
 - The number of observations were determined
 - the variables were renamed to shorter forms
 - Types of variables were defined
 - birthday day and month after being converted to numeric variable, its distribution were checked and median was calculated
-- New vairble with season was formed and divided based on the month
+- New variable with season was formed and divided based on the month
 - season were sorted out with number of classmates based on their birthdays
 - most of the students had birthday in spring
 

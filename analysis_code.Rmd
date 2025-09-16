@@ -157,14 +157,14 @@ time$bseason <- with(time, ifelse(is.na(bmonth), NA_character_,
 ```
 
 ```{r}
-## Make it an ordered factor (optional but nice for tables/plots)
+## Make it an ordered factor 
 time$bseason <- factor(time$bseason, levels = c("Winter","Spring","Summer","Fall"))
 
-## 6b. Check coding: rows = bmonth, cols = bseason ----
+## Checking code: rows = bmonth, cols = bseason ----
 tab_check <- table(bmonth = time$bmonth, bseason = time$bseason, useNA = "ifany")
-tab_check   # visually confirm months align with the correct season columns
+tab_check   # visually confirming if months align with the correct season columns
 
-#6c. How many classmates per season? ----
+#How many classmates per season?
 # Column sums = total per season
 season_counts <- colSums(tab_check, na.rm = TRUE)
 season_counts
