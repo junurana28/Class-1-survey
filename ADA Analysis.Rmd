@@ -1,0 +1,506 @@
+---
+title: "ADA Analysis Project Junu"
+output:
+  word_document: default
+  html_document: default
+---
+
+
+```{r}
+#Installing and loading the packages
+install.packages("haven") 
+install.packages("dplyr")
+install.packages("openxlsx")
+install.packages("table1")
+install.packages("tidyr")
+library(haven) 
+library(dplyr) 
+library(openxlsx) 
+library(table1)
+library(tidyr)
+# install.packages("pacman")
+pacman::p_load(haven, readr, dplyr, openxlsx)
+pacman::p_load(readr, tidyverse, nnet, MASS, funModeling, brant, broom, odds.n.ends)
+```
+
+```{r}
+#Loading the BRFSS 2023 dataset
+BRFSS <- read_xpt("C:/Users/junu/Downloads/LLCP2023XPT/LLCP2023.XPT")
+```
+
+```{r}
+#Creating a new data set with the required variables
+BRFSS2 <- BRFSS %>% 
+  select('_AGE_G', SEXVAR, CHECKUP1, RRCLASS3, EDUCA, `_INCOMG1`, ACEDEPRS, ACEDRINK, ACEDRUGS, ACEPRISN, ACEDIVRC, ACEPUNCH, ACEHURT1, ACESWEAR, ACETOUCH, ACETTHEM, ACEHVSEX)
+
+```
+
+```{r}
+#Basic summary of variables
+sapply(BRFSS2, typeof)
+```
+```{r}
+#Defining ACE variables groups (for easier coding based on the categories given by codebook) (note_ACEDIVRC will be recoded later as it has different categories)
+
+ace_yesno <- c("ACEDEPRS","ACEDRINK","ACEDRUGS","ACEPRISN")                          #it has yes no categories
+ace_freq  <- c("ACEPUNCH","ACEHURT1","ACESWEAR","ACETOUCH","ACETTHEM","ACEHVSEX")    #it has more categories than yesno
+
+```
+
+
+```{r}
+library(dplyr)
+library(tidyr)  # for drop_na()
+
+#Now cleaning all the other variables too for  NA's(blank), 7 and 9 which is also coded as Dont know and refused respectively
+
+BRFSS3 <- BRFSS2 %>% 
+  mutate(
+    # ACE yes/no items: turn 7/9 into NA
+    across(
+      all_of(ace_yesno),
+      ~ ifelse(.x %in% c(7, 9), NA, .x)
+    ),
+    # ACE frequency items: turn 7/9 into NA
+    across(
+      all_of(ace_freq),
+      ~ ifelse(.x %in% c(7, 9), NA, .x)
+    ),
+    # CHECKUP1: 7/9 = Dont Know/refused
+    CHECKUP1  = ifelse(CHECKUP1 %in% c(7, 9), NA, CHECKUP1),
+    # RRCLASS3: 77 = Dont know, 99 = refused (keep 7 as valid category)
+    RRCLASS3  = ifelse(RRCLASS3 %in% c(77, 99), NA, RRCLASS3),
+    # income: 9 = refused (keep 7)
+    `_INCOMG1` = ifelse(`_INCOMG1` == 9, NA, `_INCOMG1`),
+    # education: 7 & 9 treated as missing
+    EDUCA     = ifelse(EDUCA %in% c(7, 9), NA, EDUCA)
+  )
+
+
+
+
+```
+
+
+
+```{r}
+#recoding the outcome variable into recent/intermediate/rare for preventive care utilization
+#recent is within a year
+#intermediate is 2-5 years
+#rare is over 5 years
+
+BRFSS3 <- BRFSS3 %>% 
+  mutate(
+    checkup_cat = case_when(
+      CHECKUP1 == 1 ~ "recent",
+      CHECKUP1 %in% c(2, 3) ~ "intermediate",
+      CHECKUP1 %in% c(4, 8) ~ "rare",
+      TRUE ~ NA_character_
+    ),
+    # make "recent" the reference level
+    checkup_cat = factor(checkup_cat,
+                         levels = c("recent", "intermediate", "rare"))
+  )
+
+
+```
+
+```{r}
+#Re-coding the ACE variables for analysis 
+#Beginning with ACEs variables
+#Taking in the variables ACEDEPRS, ACEDRINK, ACEDRUGS, ACEPRISN, ACEDIVRC first as ace_yesno
+
+BRFSS3 <- BRFSS3 %>%
+  mutate(across(
+   all_of(ace_yesno),
+   ~case_when(
+      .x == 1~1,             #recoding yes as 1
+      .x == 2~0,             #recoding no as 0
+      TRUE ~ NA_real_
+    )
+  )
+  )
+
+
+#Taking in ACEPUNCH,ACEHURT1,ACESWEAR,ACETOUCH,ACETTHEM,ACEHVSEX variables that has different categories as ace_freq
+
+BRFSS3 <- BRFSS3 %>%                   
+  mutate(across(
+    all_of(ace_freq),
+    ~case_when(
+    .x == 1~0,             #recoding never as 0
+    .x %in% c(2,3) ~1,      #for once and more than once
+    TRUE ~ NA_real_
+  )))
+
+#Now for ACEDIVRC since it had different categories
+BRFSS3 <- BRFSS3 %>% 
+  mutate(
+    ACEDIVRC = case_when(
+      ACEDIVRC %in% c(1, 8) ~ 1,   # combining yes and parents not married
+      ACEDIVRC == 2         ~ 0,   # no
+      TRUE                  ~ NA_real_
+    )
+  )
+
+  
+#Cross-checking to see if our code worked or not 
+sapply(
+  BRFSS3[, c("ACEDEPRS","ACEDRINK","ACEDRUGS","ACEPRISN","ACEDIVRC",
+             "ACEPUNCH","ACEHURT1","ACESWEAR","ACETOUCH","ACETTHEM","ACEHVSEX")],
+  table,
+  useNA = "ifany"
+)
+
+
+#Now dropping row with missing data for analysis variables
+analysis_vars <- c(
+  "_AGE_G","SEXVAR","RRCLASS3","EDUCA","_INCOMG1","CHECKUP1", "ACEDIVRC",
+  ace_yesno, ace_freq)
+
+BRFSS3 <- BRFSS3 %>%
+  drop_na(all_of(analysis_vars))   
+
+#testing to check the variables
+
+table(BRFSS3$RRCLASS3, useNA = "ifany")
+table(BRFSS3$`_INCOMG1`, useNA = "ifany")
+table(BRFSS3$ACEDIVRC, useNA = "ifany")
+
+```
+
+
+```{r}
+#Checking for age and sex variables
+
+# Checking age and sex variables
+summary(BRFSS3$SEXVAR)
+summary(BRFSS3$`_AGE_G`)
+
+table(BRFSS3$SEXVAR, useNA = "ifany")
+table(BRFSS3$`_AGE_G`, useNA = "ifany")
+
+```
+
+```{r}
+#Now creating an ACE score and categorizing it into high ACE exposure with score (≥4 ACEs) and no ACE exposure with ACE score ≤3
+
+
+
+#Defining all ACE vars (now 0/1)
+ace_vars <- c("ACEDEPRS","ACEDRINK","ACEDRUGS","ACEPRISN","ACEDIVRC",
+              "ACEPUNCH","ACEHURT1","ACESWEAR","ACETOUCH","ACETTHEM","ACEHVSEX")
+
+#Creating ACE total score and high-ACE indicator
+BRFSS3 <- BRFSS3 %>%
+  mutate(
+    ace_total = rowSums(across(all_of(ace_vars)), na.rm = FALSE),
+    ace_high4 = ifelse(ace_total >= 4, 1, 0)
+  )
+
+table(BRFSS3$ace_total, useNA = "ifany")
+table(BRFSS3$ace_high4, useNA = "ifany")
+
+#12832 people had no ACE exposure and 3153 people had high ACE exposure
+
+#making a labelled category for ACE exposure
+BRFSS3 <- BRFSS3 %>%
+  mutate(
+    ace_exposure = factor(
+      ace_high4,
+      levels = c(0, 1),
+      labels = c("0–3 ACEs (low exposure)", "≥4 ACEs (high exposure)")
+    )
+  )
+
+table(BRFSS3$ace_exposure)
+
+
+```
+```{r}
+#Recoding variables for final analysis
+
+#For gender
+BRFSS3 <- BRFSS3 %>% 
+  mutate(
+    sex = factor(SEXVAR,
+                 levels = c(2, 1),                          # 2 = Female, 1 = Male in BRFSS
+                 labels = c("Female","Male"))
+  )
+
+#For age
+BRFSS3 <- BRFSS3 %>%
+  mutate(
+    age_cat = factor(`_AGE_G`,
+                     levels = c(1,2,3,4,5,6),
+                     labels = c("18–24","25–34","35–44","45–54","55–64","65+"))
+  )
+
+
+#For race, education, and income
+BRFSS3 <- BRFSS3 %>%
+  mutate(
+    race = factor(RRCLASS3,   
+                  levels = c(1,2,3,4,5,6,7,8),
+                  labels = c("White","Black or African American","Hispanic or latino","Asian",
+                             "Native Hawaiian/Pacific Islander","American Indian or Alaskan Native","Mixed race","Some other group")),
+    educ = factor(EDUCA,
+                  levels = c(1,2,3,4,5,6),
+                  labels = c("No school","Elementary","Some high school","High school graduate",
+                             "Some college or technical school","College graduate")),  
+    income = factor(`_INCOMG1`,
+                    levels = c(1,2,3,4,5,6,7),
+                    labels = c("<$15k","$15–25k","$25–35k","$35–50k",
+                               "$50–100k","$100–200k","$200k or more"))
+  )
+
+
+#For ACE exposure
+BRFSS3 <- BRFSS3 %>%
+  mutate(
+    ace_exposure = factor(ace_high4,
+                          levels = c(0,1),
+                          labels = c("0–3 ACEs","≥4 ACEs"))
+  )
+
+
+```
+
+
+
+```{r}
+#Checking the variable of interest
+install.packages("psych")
+library(psych) 
+describe(BRFSS3$checkup_cat)
+
+```
+```{r}
+#Looking at the distribution of preventive care utilization and ACE exposure
+table(BRFSS3$checkup_cat, BRFSS3$ace_exposure)
+
+prop.table(table(BRFSS3$checkup_cat, BRFSS3$ace_exposure), margin = 1) * 100
+
+```
+
+```{r}
+#Using the multinom function for multinomial logistic regression from the nnet package to estimate the association between ACE exposure and preventive care utilization 
+
+
+model1 <- multinom(checkup_cat ~ ace_exposure, data = BRFSS3)
+model1
+summary(model1)
+```
+#Interpretation on the log odds scale
+- The log-odds of having an intermediate checkup (vs a recent checkup) are higher by 0.49 for adults with ≥4 ACEs compared to those with 0–3 ACEs.
+- The log-odds of having a rare checkup (≥5 years/never) vs a recent checkup are higher by 0.51 for adults with ≥4 ACEs compared to those with 0–3 ACEs.
+
+
+
+```{r}
+#Getting ORs and CI for model 1
+# OR and CIs
+tidy(model1, conf.int=TRUE, exponentiate = TRUE)
+```
+#Interpretation in terms of ORs
+- Compared with adults who have 0–3 ACEs, those with ≥4 ACEs have 63% higher odds of reporting an intermediate checkup (2–5 years ago) rather than a recent checkup (within the past year) (OR = 1.63, 95% CI: 1.46–1.83).
+- Compared with adults who have 0–3 ACEs, those with ≥4 ACEs have 66% higher odds of reporting a rare checkup (≥5 years ago/never) rather than a recent checkup (OR = 1.66, 95% CI: 1.37–2.01).
+
+```{r}
+#Creating a new variable while adjusting for other covariates in the new model
+
+
+#Multinomial model: checkup_cat on ACE exposure + all covariates
+# reference outcome = "recent" (already set in checkup_cat)
+# reference exposure = "0–3 ACEs" (first level of ace_exposure)
+
+model_adj <- multinom(
+  checkup_cat ~ ace_exposure + sex + age_cat + race + educ + income,
+  data = BRFSS3
+)
+
+summary(model_adj)
+
+## 3. Get adjusted ORs and 95% CIs
+tidy(model_adj, conf.int = TRUE, exponentiate = TRUE)
+
+```
+
+#Interpretation of adjusted models
+- Intermediate vs recent
+
+After adjusting for sex, age, race/ethnicity, education, and household income, adults with ≥4 ACEs had about 20% higher odds of reporting an intermediate checkup (2–5 years ago) rather than a recent checkup, compared with adults with 0–3 ACEs (OR ≈ 1.21).
+
+- Rare vs recent
+
+After adjusting for the same covariates, adults with ≥4 ACEs had about 20% higher odds of reporting a rare checkup (≥5 years ago/never) rather than a recent checkup, compared with adults with 0–3 ACEs (OR ≈ 1.21).
+
+```{r}
+#Loading packages and libraries for Effect modification
+
+pacman:: p_load(tidyverse, haven, multcomp, lmtest, dplyr)
+```
+
+
+```{r}
+#Run models to test the hypothesis using the LR test that gender modifies the association between care utilization and ACE exposure
+
+#Model 1 for main effects only
+mlr_main <- multinom(
+  checkup_cat ~ ace_exposure + sex + age_cat + race + educ + income,
+  data = BRFSS3
+)
+
+#Model 2 for added ace_exposure * sex interaction
+mlr_int <- multinom(
+  checkup_cat ~ ace_exposure * sex + age_cat + race + educ + income,
+  data = BRFSS3
+)
+
+## Likelihood ratio test for interaction (effect modification)
+lrtest(mlr_main, mlr_int)
+
+
+```
+#Interpretation (hypothesis test)
+
+H₀: There is no interaction between ACE exposure and sex
+(sex does not modify the association between ACE exposure and care utilization).
+
+H₁: There is an ACE × sex interaction.
+
+Because p = 0.90 >> 0.05, you fail to reject H₀.
+
+Hence, There is no evidence that sex modifies the association between ACE exposure and preventive care utilization (LR χ²(2) = 0.22, p = 0.90). The simpler model without the interaction (Model 1) is adequate.
+
+
+
+
+
+```{r}
+library(gtsummary)
+library(dplyr)
+
+tab1_vars <- c(
+  "checkup_cat",
+  "sex",
+  "age_cat",
+  "race",
+  "educ",
+  "income",
+  "ace_total"
+)
+
+table1_exposure <- BRFSS3 %>%
+  select(all_of(tab1_vars), ace_exposure) %>%   
+  tbl_summary(
+    by = ace_exposure,                          
+    statistic = all_categorical() ~ "{n} ({p}%)",
+    missing = "no"
+  ) %>%
+  add_overall(last = FALSE, col_label = "Overall") %>%
+
+  bold_labels()
+
+table1_exposure
+
+```
+
+
+
+```{r}
+
+library(gtsummary)
+library(gt)
+library(webshot2)  # needed for saving as image
+
+#Saving Table 1 as PNG
+table1_exposure %>%
+  as_gt() %>% 
+  gt::gtsave(
+    filename = "table1_exposure.png",  # file will appear in your working directory
+    vwidth   = 1600,                   # width in pixels
+    vheight  = 900                     # height in pixels
+  )
+
+
+
+
+
+```
+
+
+```{r}
+#Forest plot to visually read the adjusted and unadjusted models 
+unadj_dat <- tidy(model1, conf.int = TRUE, exponentiate = TRUE) %>%
+  filter(term == "ace_exposure≥4 ACEs") %>%
+  select(y.level, estimate, conf.low, conf.high) %>%
+  mutate(model = "Unadjusted")
+
+adj_dat <- tidy(model_adj, conf.int = TRUE, exponentiate = TRUE) %>%
+  filter(term == "ace_exposure≥4 ACEs") %>%
+  select(y.level, estimate, conf.low, conf.high) %>%
+  mutate(model = "Adjusted")
+
+both_dat <- bind_rows(unadj_dat, adj_dat) %>%
+  mutate(
+    y.level = factor(
+      y.level,
+      levels = c("rare", "intermediate"),
+      labels = c("Rare vs recent", "Intermediate vs recent")
+    ),
+    model = factor(model, levels = c("Unadjusted", "Adjusted"))
+  )
+
+ggplot(both_dat,
+       aes(y = y.level,
+           x = estimate,
+           xmin = conf.low,
+           xmax = conf.high,
+           color = model)) +
+  geom_point(position = position_dodge(width = 0.4), size = 2.8) +
+  geom_errorbarh(position = position_dodge(width = 0.4), height = 0.2) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  scale_x_log10(name = "Odds ratio") +
+  ylab("") +
+  ggtitle("≥4 ACEs and preventive care use: unadjusted vs adjusted") +
+  theme_minimal(base_size = 13) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+
+```
+
+
+
+
+```{r}
+#Saving forest plot as a png
+
+forest_plot <- ggplot(both_dat,
+       aes(y = y.level,
+           x = estimate,
+           xmin = conf.low,
+           xmax = conf.high,
+           color = model)) +
+  geom_point(position = position_dodge(width = 0.4), size = 2.8) +
+  geom_errorbarh(position = position_dodge(width = 0.4), height = 0.2) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  scale_x_log10(name = "Odds ratio") +
+  ylab("") +
+  ggtitle("≥4 ACEs and preventive care use: unadjusted vs adjusted") +
+  theme_minimal(base_size = 10) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+
+#saving as PNG for PowerPoint
+ggsave(
+  filename = "forest_ace_checkup.png",
+  plot     = forest_plot,
+  width    = 6, 
+  height   = 4,
+  dpi      = 300
+)
+
+
+```
+
+
+
